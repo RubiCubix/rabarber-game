@@ -11,6 +11,12 @@ var boss_hp = 5
 var cooldown = 0.0
 var t = 0.0
 var won = false
+var pad = -1
+var pad_deadzone = 0.2
+var pad_active = false
+var paused = false
+var start_held = false
+var neck_attack = false
 var attack_timer = 0.0
 var shots = []
 var enemies = []
@@ -33,7 +39,7 @@ func combat(dt, attack, assist):
   if assist and not wet():
    strike=0.3
    for e in enemies:
-    if abs(e.pos.x-giraffe_x)<150 and abs(e.pos.y-350)<100: e.hp=0
+    if abs(e.pos.x-giraffe_x)<(190 if neck_attack else 110) and abs(e.pos.y-350)<100: e.hp=0
   else:
    var origin = p+Vector2(-95*face,25) if wet() else p+Vector2(72*face,-73)
    shots.append({"pos":origin,"vel":Vector2(face*520,0),"life":1.5,"water":wet()})
@@ -67,11 +73,25 @@ func combat(dt, attack, assist):
 
 var items = [Vector2(350,350),Vector2(550,350),Vector2(850,460),Vector2(1100,480),Vector2(1500,350),Vector2(1900,350)]
 func _input(e):
+ if e is InputEventScreenTouch and e.pressed: pad_active = false
+ if e is InputEventJoypadButton and e.pressed: pad_active = true
+ if e is InputEventJoypadMotion and absf(e.axis_value)>pad_deadzone: pad_active = true
  if e is InputEventScreenTouch:
   if e.pressed: fingers[e.index] = e.position
   else: fingers.erase(e.index)
  if e is InputEventScreenDrag: fingers[e.index] = e.position
 func _process(dt):
+ var pads = Input.get_connected_joypads()
+ if not pads.has(pad):
+  pad = pads[0] if not pads.is_empty() else -1
+  pad_active = pad != -1
+  start_held = false
+ var start_now = pad != -1 and Input.is_joy_button_pressed(pad,JOY_BUTTON_START)
+ if start_now and not start_held: paused = not paused
+ start_held = start_now
+ if paused:
+  queue_redraw()
+  return
  t += dt
  cooldown = maxf(0,cooldown-dt)
  var dir = float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
@@ -79,6 +99,20 @@ func _process(dt):
  var down = Input.is_physical_key_pressed(KEY_DOWN)
  var attack = Input.is_physical_key_pressed(KEY_X)
  var assist = Input.is_physical_key_pressed(KEY_C)
+ var running = Input.is_physical_key_pressed(KEY_SHIFT)
+ neck_attack = Input.is_physical_key_pressed(KEY_V)
+ if pad != -1:
+  var axis = Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)
+  if absf(axis)>pad_deadzone: dir = axis
+  if Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_LEFT): dir = -1
+  if Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_RIGHT): dir = 1
+  up = up or Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
+  down = down or Input.is_joy_button_pressed(pad,JOY_BUTTON_B)
+  attack = attack or Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
+  assist = assist or Input.is_joy_button_pressed(pad,JOY_BUTTON_Y)
+  neck_attack = neck_attack or Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_SHOULDER)
+  running = running or Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_RIGHT)>0.5
+ assist = assist or neck_attack
  for f in fingers.values():
   if f.y > 430:
    if f.x < 110: dir -= 1
@@ -88,7 +122,7 @@ func _process(dt):
    elif f.x > 530: attack = true
    elif f.x > 400: assist = true
  var water = level == 2 or (p.x > 680 and p.x < 1350)
- v.x = clampf(dir,-1,1)*240
+ v.x = clampf(dir,-1,1)*(340 if running and not water else 240)
  if dir != 0: face = sign(dir)
  if water:
   v.y = move_toward(v.y,(-180.0 if up else (180.0 if down else 35.0)),dt*650)
@@ -215,6 +249,12 @@ func _draw():
  draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
  if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use water shots" % boss_hp)
  if won: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
+ if paused:
+  draw_rect(Rect2(0,0,960,540),Color(0,0,0,0.5))
+  draw_string(font,Vector2(360,250),"Paused - press Start",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
+ if pad_active and pad != -1:
+  draw_string(font,Vector2(20,510),"Gamepad connected",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+  return
  for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(465,485),"HELP"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
   draw_circle(pair[0],42,Color(0.1,0.2,0.2,0.55))
   draw_string(font,pair[0]+Vector2(-20,6),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
