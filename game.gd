@@ -11,6 +11,60 @@ var boss_hp = 5
 var cooldown = 0.0
 var t = 0.0
 var won = false
+var attack_timer = 0.0
+var shots = []
+var enemies = []
+var giraffe_x = 460.0
+var strike = 0.0
+func _ready():
+ spawn_enemies()
+func spawn_enemies():
+ enemies.clear()
+ var positions = [Vector2(580,350),Vector2(1500,350),Vector2(1800,275),Vector2(2200,350)] if level==1 else [Vector2(500,420),Vector2(850,240),Vector2(1200,350),Vector2(1550,190)]
+ for i in range(positions.size()):
+  enemies.append({"pos":positions[i],"kind":i,"hp":2 if i==3 else 1})
+func wet():
+ return level==2 or (p.x>680 and p.x<1350)
+func combat(dt, attack, assist):
+ attack_timer = maxf(0,attack_timer-dt)
+ strike = maxf(0,strike-dt)
+ if attack_timer==0 and (attack or assist) and not won:
+  attack_timer=0.45
+  if assist and not wet():
+   strike=0.3
+   for e in enemies:
+    if abs(e.pos.x-giraffe_x)<150 and abs(e.pos.y-350)<100: e.hp=0
+  else:
+   var origin = p+Vector2(-95*face,25) if wet() else p+Vector2(72*face,-73)
+   shots.append({"pos":origin,"vel":Vector2(face*520,0),"life":1.5,"water":wet()})
+ for j in range(shots.size()-1,-1,-1):
+  var shot=shots[j]
+  shot.pos+=shot.vel*dt
+  shot.life-=dt
+  for e in enemies:
+   if e.hp>0 and shot.pos.distance_to(e.pos)<40:
+    e.hp-=1
+    shot.life=0
+    break
+  if level==2 and not won and shot.life>0 and shot.pos.distance_to(Vector2(2050,300+sin(t*2)*65))<85:
+   boss_hp-=1
+   shot.life=0
+   if boss_hp<=0: won=true
+  if shot.life<=0: shots.remove_at(j)
+ for e in enemies:
+  if e.hp<=0: continue
+  e.pos.x+=sin(t*2+e.kind)*45*dt
+  if e.pos.distance_to(p+Vector2(0,-35))<50 and cooldown==0:
+   hp-=1
+   cooldown=1.2
+   p.x-=face*65
+ if hp<=0:
+  hp=3
+  boss_hp=5
+  p=Vector2(150,300 if level==2 else 390)
+  shots.clear()
+  spawn_enemies()
+
 var items = [Vector2(350,350),Vector2(550,350),Vector2(850,460),Vector2(1100,480),Vector2(1500,350),Vector2(1900,350)]
 func _input(e):
  if e is InputEventScreenTouch:
@@ -23,12 +77,16 @@ func _process(dt):
  var dir = float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
  var up = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
  var down = Input.is_physical_key_pressed(KEY_DOWN)
+ var attack = Input.is_physical_key_pressed(KEY_X)
+ var assist = Input.is_physical_key_pressed(KEY_C)
  for f in fingers.values():
   if f.y > 430:
    if f.x < 110: dir -= 1
    elif f.x < 230: dir += 1
    elif f.x > 800: up = true
    elif f.x > 680: down = true
+   elif f.x > 530: attack = true
+   elif f.x > 400: assist = true
  var water = level == 2 or (p.x > 680 and p.x < 1350)
  v.x = clampf(dir,-1,1)*240
  if dir != 0: face = sign(dir)
@@ -41,18 +99,21 @@ func _process(dt):
  p.x = clampf(p.x,45,2450)
  p.y = clampf(p.y,85,490 if water else 390)
  if not water and p.y >= 390: v.y = 0
+ if not water: giraffe_x = move_toward(giraffe_x,p.x-100*face,dt*230)
+ combat(dt,attack,assist)
  if level == 1:
   for i in range(items.size()):
    if not i in collected and p.distance_to(items[i]) < 65: collected.append(i)
   if p.x > 2350:
    level = 2
    p = Vector2(150,300)
+   shots.clear()
+   spawn_enemies()
  else:
   var boss = Vector2(2050,300+sin(t*2)*65)
   if p.distance_to(boss) < 125 and cooldown == 0 and not won:
    cooldown = 1.0
-   if up: boss_hp -= 1
-   else: hp -= 1
+   hp -= 1
    p.x -= 100
    if boss_hp <= 0: won = true
    if hp <= 0:
@@ -109,8 +170,8 @@ func _draw():
   draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
   for i in range(items.size()):
    if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
-  var g = Vector2(460-cam,390)
-  draw_line(g+Vector2(0,-10),g+Vector2(10,-95),Color("e9b63b"),20,true)
+  var g = Vector2(giraffe_x-cam,390)
+  draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
   oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
   oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
   for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
@@ -128,16 +189,32 @@ func _draw():
    for x in [-24,24]:
     draw_circle(b+Vector2(x,-30),12,Color.WHITE)
     draw_circle(b+Vector2(x,-30),4,Color.BLACK)
- var fish = Vector2(p.x-95-cam, minf(480,p.y+25+sin(t*4)*8))
+ var fish = Vector2(p.x-95*face-cam, minf(480,p.y+25+sin(t*4)*8))
  if level==2 or (p.x>680 and p.x<1350):
   oval(fish,Vector2(20,13),Color("d9ddd0"))
   draw_colored_polygon(PackedVector2Array([fish+Vector2(-15,0),fish+Vector2(-33,-12),fish+Vector2(-33,12)]),Color("819d91"))
   draw_circle(fish+Vector2(9,-4),5,Color.BLACK)
+  if level==2 and p.x>1750 and not won:
+   draw_circle(fish+Vector2(8,-6),7,Color.WHITE)
+   draw_circle(fish+Vector2(8,-6),2,Color.BLACK)
+   oval(fish+Vector2(12,5),Vector2(8,9),Color.BLACK)
+ for e in enemies:
+  if e.hp<=0: continue
+  var ep = e.pos-Vector2(cam,0)
+  var colors = [Color("c75b48"),Color("82a340"),Color("9d71ae"),Color("e4b54e")]
+  oval(ep,Vector2(24,22),colors[e.kind])
+  for x in [-8,8]:
+   draw_circle(ep+Vector2(x,-5),5,Color.WHITE)
+   draw_circle(ep+Vector2(x,-5),2,Color.BLACK)
+ for shot in shots:
+  var sp = shot.pos-Vector2(cam,0)
+  draw_circle(sp,12,Color("53cfff") if shot.water else Color("f47727"))
+  draw_circle(sp,6,Color("d4f7ff") if shot.water else Color("ffe36a"))
  dragon(p-Vector2(cam,0))
  var font = ThemeDB.fallback_font
  draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
- if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - hold UP when close" % boss_hp)
+ if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use water shots" % boss_hp)
  if won: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
- for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
+ for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(465,485),"HELP"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
   draw_circle(pair[0],42,Color(0.1,0.2,0.2,0.55))
   draw_string(font,pair[0]+Vector2(-20,6),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
