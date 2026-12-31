@@ -1,0 +1,143 @@
+extends Node2D
+var p = Vector2(150,390)
+var v = Vector2.ZERO
+var cam = 0.0
+var face = 1.0
+var fingers = {}
+var collected = []
+var level = 1
+var hp = 3
+var boss_hp = 5
+var cooldown = 0.0
+var t = 0.0
+var won = false
+var items = [Vector2(350,350),Vector2(550,350),Vector2(850,460),Vector2(1100,480),Vector2(1500,350),Vector2(1900,350)]
+func _input(e):
+ if e is InputEventScreenTouch:
+  if e.pressed: fingers[e.index] = e.position
+  else: fingers.erase(e.index)
+ if e is InputEventScreenDrag: fingers[e.index] = e.position
+func _process(dt):
+ t += dt
+ cooldown = maxf(0,cooldown-dt)
+ var dir = float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT))
+ var up = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
+ var down = Input.is_physical_key_pressed(KEY_DOWN)
+ for f in fingers.values():
+  if f.y > 430:
+   if f.x < 110: dir -= 1
+   elif f.x < 230: dir += 1
+   elif f.x > 800: up = true
+   elif f.x > 680: down = true
+ var water = level == 2 or (p.x > 680 and p.x < 1350)
+ v.x = clampf(dir,-1,1)*240
+ if dir != 0: face = sign(dir)
+ if water:
+  v.y = move_toward(v.y,(-180.0 if up else (180.0 if down else 35.0)),dt*650)
+ else:
+  v.y += 900*dt
+  if up and p.y >= 389: v.y = -460
+ p += v*dt
+ p.x = clampf(p.x,45,2450)
+ p.y = clampf(p.y,85,490 if water else 390)
+ if not water and p.y >= 390: v.y = 0
+ if level == 1:
+  for i in range(items.size()):
+   if not i in collected and p.distance_to(items[i]) < 65: collected.append(i)
+  if p.x > 2350:
+   level = 2
+   p = Vector2(150,300)
+ else:
+  var boss = Vector2(2050,300+sin(t*2)*65)
+  if p.distance_to(boss) < 125 and cooldown == 0 and not won:
+   cooldown = 1.0
+   if up: boss_hp -= 1
+   else: hp -= 1
+   p.x -= 100
+   if boss_hp <= 0: won = true
+   if hp <= 0:
+    hp = 3
+    boss_hp = 5
+    p = Vector2(150,300)
+ cam = clampf(p.x-360,0,1550)
+ queue_redraw()
+func oval(pos:Vector2, size:Vector2, c:Color):
+ var pts = PackedVector2Array()
+ for i in range(40):
+  var a = TAU*i/40
+  pts.append(pos+Vector2(cos(a),sin(a))*size)
+ draw_colored_polygon(pts,c)
+func dragon(pos:Vector2):
+ draw_set_transform(pos,0,Vector2(face,1))
+ var green = Color("b6c66b")
+ var ink = Color("39352b")
+ var bob = sin(t*12)*3 if abs(v.x)>1 else sin(t*3)*1.5
+ for i in range(4):
+  var x = -30+i*18
+  var swing = sin(t*12+i*PI)*7 if abs(v.x)>1 else 0.0
+  draw_line(Vector2(x,-17),Vector2(x+swing,0),ink,15,true)
+  draw_line(Vector2(x,-17),Vector2(x+swing,-2),green,11,true)
+ draw_polyline(PackedVector2Array([Vector2(-20,-24),Vector2(-60,-25),Vector2(-82,-42)]),ink,18,true)
+ draw_polyline(PackedVector2Array([Vector2(-20,-24),Vector2(-60,-25),Vector2(-82,-42)]),green,13,true)
+ oval(Vector2(-5,-28+bob),Vector2(43,23),ink)
+ oval(Vector2(-5,-28+bob),Vector2(40,20),green)
+ draw_line(Vector2(24,-28),Vector2(37,-78+bob),ink,29,true)
+ draw_line(Vector2(24,-28),Vector2(37,-78+bob),green,24,true)
+ for i in range(5):
+  var x = -48+i*14
+  draw_colored_polygon(PackedVector2Array([Vector2(x,-42),Vector2(x+6,-59),Vector2(x+13,-42)]),Color("733c78"))
+ oval(Vector2(47,-80+bob),Vector2(32,19),ink)
+ oval(Vector2(47,-80+bob),Vector2(29,16),green)
+ for x in [30,45]:
+  draw_colored_polygon(PackedVector2Array([Vector2(x,-94+bob),Vector2(x+9,-94+bob),Vector2(x+4,-118+bob)]),Color("d75c37"))
+ draw_circle(Vector2(43,-83+bob),7,Color.WHITE)
+ draw_circle(Vector2(45,-83+bob),3,ink)
+ draw_line(Vector2(58,-73+bob),Vector2(72,-73+bob),ink,2)
+ for x in [-25,0,18]: draw_circle(Vector2(x,-32+bob),6,Color("839c50"))
+ draw_set_transform(Vector2.ZERO)
+func _draw():
+ draw_rect(Rect2(0,0,960,540),Color("f6dfc6") if level==1 else Color("72b9c9"))
+ if level == 1:
+  for i in range(9):
+   oval(Vector2(i*220-fmod(cam*0.25,220),330),Vector2(160,115),Color("82a77a"))
+  for i in range(15):
+   var x = i*190-cam*0.65
+   draw_rect(Rect2(x,230,18,160),Color("80513f"))
+   oval(Vector2(x+9,215),Vector2(66,60),Color("d77ca4"))
+  draw_rect(Rect2(-cam,390,680,150),Color("83a95b"))
+  draw_rect(Rect2(1350-cam,390,1200,150),Color("83a95b"))
+  draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
+  for i in range(items.size()):
+   if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
+  var g = Vector2(460-cam,390)
+  draw_line(g+Vector2(0,-10),g+Vector2(10,-95),Color("e9b63b"),20,true)
+  oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
+  oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
+  for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
+ else:
+  for i in range(30):
+   var x = i*100-cam
+   draw_line(Vector2(x,540),Vector2(x+sin(t+i)*20,420),Color("448e82"),12,true)
+  if not won:
+   var b = Vector2(2050-cam,300+sin(t*2)*65)
+   for i in range(8):
+    var a = PI*i/7
+    draw_line(b, b+Vector2(cos(a)*105,sin(a)*90),Color("839c65"),20,true)
+   oval(b,Vector2(65,75),Color("a9b980"))
+   draw_circle(b+Vector2(0,-8),18,Color("d83b40"))
+   for x in [-24,24]:
+    draw_circle(b+Vector2(x,-30),12,Color.WHITE)
+    draw_circle(b+Vector2(x,-30),4,Color.BLACK)
+ var fish = Vector2(p.x-95-cam, minf(480,p.y+25+sin(t*4)*8))
+ if level==2 or (p.x>680 and p.x<1350):
+  oval(fish,Vector2(20,13),Color("d9ddd0"))
+  draw_colored_polygon(PackedVector2Array([fish+Vector2(-15,0),fish+Vector2(-33,-12),fish+Vector2(-33,12)]),Color("819d91"))
+  draw_circle(fish+Vector2(9,-4),5,Color.BLACK)
+ dragon(p-Vector2(cam,0))
+ var font = ThemeDB.fallback_font
+ draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
+ if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - hold UP when close" % boss_hp)
+ if won: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
+ for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
+  draw_circle(pair[0],42,Color(0.1,0.2,0.2,0.55))
+  draw_string(font,pair[0]+Vector2(-20,6),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
