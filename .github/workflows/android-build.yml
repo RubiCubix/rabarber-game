@@ -34,6 +34,7 @@ jobs:
         run: |
           set -eux
           sdkmanager --list_installed
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p "$HOME/.android" "$HOME/.config/godot"
           test -f "$HOME/.android/debug.keystore" || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
@@ -56,7 +57,11 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/Rabarber.apk
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --verbose --path . --export-debug Android build/Rabarber.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/Rabarber.apk
           test -s build/Rabarber.apk
       - uses: actions/upload-artifact@v6
         with:
