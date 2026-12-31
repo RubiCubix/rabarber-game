@@ -206,7 +206,7 @@ func spawn_enemies():
  for i in range(positions.size()):
   enemies.append({"pos":positions[i],"kind":i,"hp":2 if i==3 else 1})
 func wet():
- return level==2 or (p.x>680 and p.x<1350)
+ return level==2 or (p.x>680 and p.x<1350 and p.y>=390)
 func combat(dt, attack, assist):
  attack_timer = maxf(0,attack_timer-dt)
  strike = maxf(0,strike-dt)
@@ -335,18 +335,19 @@ func _process(dt):
     assist = true
     neck_attack = true
    elif f.x > 230: running = true
- var water = level == 2 or (p.x > 680 and p.x < 1350)
+ var water = wet()
  v.x = clampf(dir,-1,1)*(340 if running and not water else 240)
  if dir != 0: face = sign(dir)
  if water:
   v.y = move_toward(v.y,(-180.0 if up else (180.0 if down else 35.0)),dt*650)
  else:
   v.y += 900*dt
-  if up and p.y >= 389: v.y = -460
+  if up and p.y >= 389 and not (level==1 and p.x>680 and p.x<1350): v.y = -460
  p += v*dt
  p.x = clampf(p.x,45,2450)
- p.y = clampf(p.y,85,490 if water else 390)
- if not water and p.y >= 390: v.y = 0
+ var over_lake = level==1 and p.x>680 and p.x<1350
+ p.y = clampf(p.y,85,490 if water or over_lake else 390)
+ if not water and not over_lake and p.y >= 390: v.y = 0
  if not water and p.y < 389: jump_elapsed += dt
  else: jump_elapsed = 0.0
  if not water and FRIENDS_ENABLED:
