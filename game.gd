@@ -244,7 +244,9 @@ func dragon(pos:Vector2):
  if walk_art.size()==8:
   var frame = int(t*10)%8 if abs(v.x)>1 and not menu_open else 0
   draw_set_transform(pos,0,Vector2(face,1))
-  draw_texture_rect(walk_art[frame],Rect2(-85,-145,170,160),false)
+  var tex = walk_art[frame]
+  var size = tex.get_size() * (145.0 / tex.get_height())
+  draw_texture_rect(tex,Rect2(Vector2(-size.x/2,-size.y+8),size),false)
   draw_set_transform(Vector2.ZERO)
   return
  draw_set_transform(pos,0,Vector2(face,1))
