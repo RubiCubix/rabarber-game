@@ -12,6 +12,8 @@ var cooldown = 0.0
 var t = 0.0
 var won = false
 var walk_art: Array[Texture2D] = []
+var movement_art = {}
+var jump_elapsed = 0.0
 var menu_art: Texture2D
 var menu_open = true
 func menu_rect(i: int) -> Rect2:
@@ -81,6 +83,12 @@ func _ready():
  for i in range(8):
   var path = "res://assets/characters/rabarber_walk_%d.png" % i
   if ResourceLoader.exists(path): walk_art.append(load(path))
+ for kind in ["run","jump","swim"]:
+  var frames: Array[Texture2D] = []
+  for i in range(8):
+   var path = "res://assets/characters/rabarber_%s_%d.png" % [kind,i]
+   if ResourceLoader.exists(path): frames.append(load(path))
+  if frames.size()==8: movement_art[kind]=frames
  if ResourceLoader.exists("res://assets/menu/start.jpg"):
   menu_art = load("res://assets/menu/start.jpg")
  spawn_enemies()
@@ -211,6 +219,8 @@ func _process(dt):
  p.x = clampf(p.x,45,2450)
  p.y = clampf(p.y,85,490 if water else 390)
  if not water and p.y >= 390: v.y = 0
+ if not water and p.y < 389: jump_elapsed += dt
+ else: jump_elapsed = 0.0
  if not water: giraffe_x = move_toward(giraffe_x,p.x-100*face,dt*230)
  combat(dt,attack,assist)
  if level == 1:
@@ -244,7 +254,14 @@ func dragon(pos:Vector2):
  if walk_art.size()==8:
   var frame = int(t*10)%8 if abs(v.x)>1 and not menu_open else 0
   draw_set_transform(pos,0,Vector2(face,1))
-  var tex = walk_art[frame]
+  var tex: Texture2D = walk_art[frame]
+  if not menu_open:
+   if wet() and movement_art.has("swim"):
+    tex = movement_art["swim"][int(t*9)%8]
+   elif not wet() and p.y<389 and movement_art.has("jump"):
+    tex = movement_art["jump"][clampi(int(jump_elapsed*8),0,7)]
+   elif abs(v.x)>250 and movement_art.has("run"):
+    tex = movement_art["run"][int(t*13)%8]
   var size = tex.get_size() * (145.0 / tex.get_height())
   draw_texture_rect(tex,Rect2(Vector2(-size.x/2,-size.y+8),size),false)
   draw_set_transform(Vector2.ZERO)
