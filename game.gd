@@ -11,11 +11,12 @@ var boss_hp = 5
 var cooldown = 0.0
 var t = 0.0
 var won = false
+var walk_art: Array[Texture2D] = []
 var menu_art: Texture2D
 var menu_open = true
 func menu_rect(i: int) -> Rect2:
  if menu_page==0 and menu_art!=null:
-  return Rect2(423,208+i*62,239,54)
+  return [Rect2(423,208,239,62),Rect2(423,277,239,54),Rect2(423,337,239,53),Rect2(423,395,239,52)][i]
  return Rect2(330,155+i*65,400,54)
 
 var menu_index = 0
@@ -77,6 +78,9 @@ var enemies = []
 var giraffe_x = 460.0
 var strike = 0.0
 func _ready():
+ for i in range(8):
+  var path = "res://assets/characters/rabarber_walk_%d.png" % i
+  if ResourceLoader.exists(path): walk_art.append(load(path))
  if ResourceLoader.exists("res://assets/menu/start.jpg"):
   menu_art = load("res://assets/menu/start.jpg")
  spawn_enemies()
@@ -237,6 +241,12 @@ func oval(pos:Vector2, size:Vector2, c:Color):
   pts.append(pos+Vector2(cos(a),sin(a))*size)
  draw_colored_polygon(pts,c)
 func dragon(pos:Vector2):
+ if walk_art.size()==8:
+  var frame = int(t*10)%8 if abs(v.x)>1 and not menu_open else 0
+  draw_set_transform(pos,0,Vector2(face,1))
+  draw_texture_rect(walk_art[frame],Rect2(-85,-145,170,160),false)
+  draw_set_transform(Vector2.ZERO)
+  return
  draw_set_transform(pos,0,Vector2(face,1))
  var green = Color("b6c66b")
  var ink = Color("39352b")
