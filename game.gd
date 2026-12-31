@@ -13,6 +13,26 @@ var t = 0.0
 var won = false
 var walk_art: Array[Texture2D] = []
 var movement_art = {}
+var character_art = {}
+func load_character_art():
+ for spec in [["fish_swim",8],["fish_idle",4],["fish_happy",4],["fish_scared",6],["giraffe_walk",8],["giraffe_run",8],["giraffe_jump",8],["giraffe_idle",4],["octopus_idle",8],["octopus_attack",8],["octopus_hurt",4],["octopus_defeat",6],["land_enemy",4],["water_enemy",4]]:
+  var frames = []
+  for i in range(spec[1]):
+   var path = "res://assets/characters/%s_%d.png" % [spec[0],i]
+   if ResourceLoader.exists(path): frames.append(load(path))
+  if frames.size()==spec[1]: character_art[spec[0]]=frames
+ for kind in ["dragon_fire","fish_attack","giraffe_kick","giraffe_neck"]:
+  var path = "res://assets/characters/%s.png" % kind
+  if ResourceLoader.exists(path): character_art[kind]=[load(path)]
+func character_sprite(kind: String, pos: Vector2, size: float, frame: int, flip: float = 1.0) -> bool:
+ if not character_art.has(kind): return false
+ var frames = character_art[kind]
+ var tex: Texture2D = frames[posmod(frame,frames.size())]
+ draw_set_transform(pos,0,Vector2(flip,1))
+ draw_texture_rect(tex,Rect2(-size/2,-size,size,size),false)
+ draw_set_transform(Vector2.ZERO)
+ return true
+
 var jump_elapsed = 0.0
 var menu_art: Texture2D
 var menu_open = true
@@ -80,6 +100,7 @@ var enemies = []
 var giraffe_x = 460.0
 var strike = 0.0
 func _ready():
+ load_character_art()
  for i in range(8):
   var path = "res://assets/characters/rabarber_walk_%d.png" % i
   if ResourceLoader.exists(path): walk_art.append(load(path))
@@ -251,6 +272,8 @@ func oval(pos:Vector2, size:Vector2, c:Color):
   pts.append(pos+Vector2(cos(a),sin(a))*size)
  draw_colored_polygon(pts,c)
 func dragon(pos:Vector2):
+ if not menu_open and not wet() and attack_timer>0.25 and strike<=0:
+  if character_sprite("dragon_fire",pos,165,0,face): return
  if walk_art.size()==8:
   var frame = int(t*10)%8 if abs(v.x)>1 and not menu_open else 0
   draw_set_transform(pos,0,Vector2(face,1))
@@ -311,36 +334,42 @@ func _draw():
   for i in range(items.size()):
    if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
   var g = Vector2(giraffe_x-cam,390)
-  draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
-  oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
-  oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
-  for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
+  var gkind = ("giraffe_neck" if neck_attack else "giraffe_kick") if strike>0 else ("giraffe_run" if abs(v.x)>250 else ("giraffe_walk" if abs(v.x)>1 else "giraffe_idle"))
+  if not character_sprite(gkind,g,155,int(t*9),face):
+   draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
+   oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
+   oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
+   for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
  else:
   for i in range(30):
    var x = i*100-cam
    draw_line(Vector2(x,540),Vector2(x+sin(t+i)*20,420),Color("448e82"),12,true)
   if not won:
    var b = Vector2(2050-cam,300+sin(t*2)*65)
-   for i in range(8):
-    var a = PI*i/7
-    draw_line(b, b+Vector2(cos(a)*105,sin(a)*90),Color("839c65"),20,true)
-   oval(b,Vector2(65,75),Color("a9b980"))
-   draw_circle(b+Vector2(0,-8),18,Color("d83b40"))
-   for x in [-24,24]:
-    draw_circle(b+Vector2(x,-30),12,Color.WHITE)
-    draw_circle(b+Vector2(x,-30),4,Color.BLACK)
+   if not character_sprite("octopus_attack" if cooldown>0 else "octopus_idle",b+Vector2(0,100),230,int(t*8)):
+    for i in range(8):
+     var a = PI*i/7
+     draw_line(b, b+Vector2(cos(a)*105,sin(a)*90),Color("839c65"),20,true)
+    oval(b,Vector2(65,75),Color("a9b980"))
+    draw_circle(b+Vector2(0,-8),18,Color("d83b40"))
+    for x in [-24,24]:
+     draw_circle(b+Vector2(x,-30),12,Color.WHITE)
+     draw_circle(b+Vector2(x,-30),4,Color.BLACK)
  var fish = Vector2(p.x-95*face-cam, minf(480,p.y+25+sin(t*4)*8))
  if level==2 or (p.x>680 and p.x<1350):
-  oval(fish,Vector2(20,13),Color("d9ddd0"))
-  draw_colored_polygon(PackedVector2Array([fish+Vector2(-15,0),fish+Vector2(-33,-12),fish+Vector2(-33,12)]),Color("819d91"))
-  draw_circle(fish+Vector2(9,-4),5,Color.BLACK)
-  if level==2 and p.x>1750 and not won:
-   draw_circle(fish+Vector2(8,-6),7,Color.WHITE)
-   draw_circle(fish+Vector2(8,-6),2,Color.BLACK)
-   oval(fish+Vector2(12,5),Vector2(8,9),Color.BLACK)
+  var fkind = "fish_scared" if level==2 and p.x>1750 and not won else ("fish_happy" if won else ("fish_attack" if attack_timer>0.25 else "fish_swim"))
+  if not character_sprite(fkind,fish+Vector2(0,30),70,int(t*9),face):
+   oval(fish,Vector2(20,13),Color("d9ddd0"))
+   draw_colored_polygon(PackedVector2Array([fish+Vector2(-15,0),fish+Vector2(-33,-12),fish+Vector2(-33,12)]),Color("819d91"))
+   draw_circle(fish+Vector2(9,-4),5,Color.BLACK)
+   if level==2 and p.x>1750 and not won:
+    draw_circle(fish+Vector2(8,-6),7,Color.WHITE)
+    draw_circle(fish+Vector2(8,-6),2,Color.BLACK)
+    oval(fish+Vector2(12,5),Vector2(8,9),Color.BLACK)
  for e in enemies:
   if e.hp<=0: continue
   var ep = e.pos-Vector2(cam,0)
+  if character_sprite("land_enemy" if level==1 else "water_enemy",ep+Vector2(0,25),65,e.kind): continue
   var colors = [Color("c75b48"),Color("82a340"),Color("9d71ae"),Color("e4b54e")]
   oval(ep,Vector2(24,22),colors[e.kind])
   for x in [-8,8]:
