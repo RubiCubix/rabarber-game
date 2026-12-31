@@ -34,12 +34,12 @@ func ground_art(start: float, finish: float):
   scenery("land_ground",Rect2(x-cam,390,w,150))
   x+=w
 func draw_land_environment():
- scenery_repeat("land_sky",0,1600,390,cam*0.16)
- scenery_repeat("land_forest",205,700,110,cam*0.35)
+ # A single panorama covers the entire camera travel; no rectangular forest overlay.
+ scenery("land_sky",Rect2(-cam*0.16,0,1240,390))
  for i in range(13):
   var x = i*245-cam*0.72
   scenery("pink_tree" if i%2==0 else "pink_tree_small",Rect2(x,125,230 if i%2==0 else 145,265))
- scenery("balloon",Rect2(620-cam*0.12+sin(t*0.5)*15,45,65,95))
+ # Temporarily omit contaminated balloon sprite until clean artwork is available.
  scenery("waterfall",Rect2(1100-cam,210,220,180))
  scenery("land_arch",Rect2(1640-cam,210,180,180))
  scenery("land_cave",Rect2(2260-cam,190,240,200))
@@ -54,11 +54,10 @@ func draw_land_environment():
  for x in [80,590,1550,2100]:
   scenery("land_bush",Rect2(x-cam,345,100,45))
 func draw_water_environment():
- scenery_repeat("water_sky",0,1200,540,cam*0.25)
- if p.x>850:
-  var blend = clampf((p.x-850)/500,0,1)
-  if env_art.has("water_ruins"):
-   draw_texture_rect(env_art["water_ruins"],Rect2(-fposmod(cam*0.2,1200),0,1200,540),false,Color(1,1,1,blend))
+ scenery("water_sky",Rect2(-cam*0.25,0,1360,540))
+ if env_art.has("water_ruins"):
+  var blend = smoothstep(650.0,1350.0,cam)
+  draw_texture_rect(env_art["water_ruins"],Rect2(-cam*0.25,0,1360,540),false,Color(1,1,1,blend))
  for i in range(8):
   var x = i*340-cam
   scenery("seabed",Rect2(x,490,340,50))
