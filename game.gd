@@ -11,7 +11,51 @@ var boss_hp = 5
 var cooldown = 0.0
 var t = 0.0
 var won = false
+var menu_open = true
+var menu_index = 0
+var menu_page = 0
+var menu_latch = false
 var pad = -1
+func menu_select():
+ if menu_page != 0:
+  if menu_page == 1 and menu_index < 2:
+   level = menu_index+1
+   p = Vector2(150,390 if level==1 else 300)
+   spawn_enemies()
+   menu_open = false
+  menu_page = 0
+  menu_index = 0
+  return
+ match menu_index:
+  0: menu_open = false
+  1: menu_page = 1
+  2: menu_page = 2
+  3: menu_page = 3
+ menu_index = 0
+func menu_labels():
+ match menu_page:
+  1: return ["Enchanted landscape","Underwater adventure","Back"]
+  2: return ["Gamepad deadzone: 20%","Back"]
+  3: return ["Based on original Rabarber drawings","Back"]
+ return ["Play","Select level","Settings","Credits"]
+func draw_menu():
+ draw_rect(Rect2(0,0,960,540),Color("f8dfad"))
+ for i in range(7):
+  oval(Vector2(i*170,390),Vector2(145,125),Color("85a777"))
+ for x in [80,210,820,920]:
+  draw_rect(Rect2(x,160,20,245),Color("80513f"))
+  oval(Vector2(x,145),Vector2(85,65),Color("e28bb0"))
+ draw_rect(Rect2(0,425,960,115),Color("65b1c7"))
+ dragon(Vector2(175,420))
+ var font = ThemeDB.fallback_font
+ draw_string(font,Vector2(0,100),"RABARBER",HORIZONTAL_ALIGNMENT_CENTER,960,72,Color("a82e39"))
+ var labels = menu_labels()
+ for i in range(labels.size()):
+  var rect = Rect2(330,155+i*65,400,54)
+  draw_rect(rect,Color("8b5637"))
+  draw_rect(rect.grow(-4),Color("ffd65c") if i==menu_index else Color("fff0cb"))
+  draw_string(font,Vector2(330,190+i*65),labels[i],HORIZONTAL_ALIGNMENT_CENTER,400,24,Color("403326"))
+
 var pad_deadzone = 0.2
 var pad_active = false
 var paused = false
@@ -73,6 +117,12 @@ func combat(dt, attack, assist):
 
 var items = [Vector2(350,350),Vector2(550,350),Vector2(850,460),Vector2(1100,480),Vector2(1500,350),Vector2(1900,350)]
 func _input(e):
+ if menu_open and e is InputEventScreenTouch and e.pressed:
+  var i = int(floor((e.position.y-155)/65))
+  if e.position.x>=330 and e.position.x<=730 and i>=0 and i<menu_labels().size():
+   menu_index=i
+   menu_select()
+  return
  if e is InputEventScreenTouch and e.pressed: pad_active = false
  if e is InputEventJoypadButton and e.pressed: pad_active = true
  if e is InputEventJoypadMotion and absf(e.axis_value)>pad_deadzone: pad_active = true
@@ -86,6 +136,17 @@ func _process(dt):
   pad = pads[0] if not pads.is_empty() else -1
   pad_active = pad != -1
   start_held = false
+ if menu_open:
+  var mu = Input.is_physical_key_pressed(KEY_UP) or (pad!=-1 and (Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(pad,JOY_AXIS_LEFT_Y)<-0.5))
+  var md = Input.is_physical_key_pressed(KEY_DOWN) or (pad!=-1 and (Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_DOWN) or Input.get_joy_axis(pad,JOY_AXIS_LEFT_Y)>0.5))
+  var ok = Input.is_physical_key_pressed(KEY_ENTER) or (pad!=-1 and Input.is_joy_button_pressed(pad,JOY_BUTTON_A))
+  if not menu_latch:
+   if mu: menu_index=posmod(menu_index-1,menu_labels().size())
+   elif md: menu_index=posmod(menu_index+1,menu_labels().size())
+   elif ok: menu_select()
+  menu_latch=mu or md or ok
+  queue_redraw()
+  return
  var start_now = pad != -1 and Input.is_joy_button_pressed(pad,JOY_BUTTON_START)
  if start_now and not start_held: paused = not paused
  start_held = start_now
@@ -191,6 +252,9 @@ func dragon(pos:Vector2):
  for x in [-25,0,18]: draw_circle(Vector2(x,-32+bob),6,Color("839c50"))
  draw_set_transform(Vector2.ZERO)
 func _draw():
+ if menu_open:
+  draw_menu()
+  return
  draw_rect(Rect2(0,0,960,540),Color("f6dfc6") if level==1 else Color("72b9c9"))
  if level == 1:
   for i in range(9):
