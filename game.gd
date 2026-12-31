@@ -14,6 +14,59 @@ var won = false
 var walk_art: Array[Texture2D] = []
 var movement_art = {}
 var character_art = {}
+var env_art = {}
+func load_environment():
+ for kind in ["land_sky","land_forest","pink_tree","pink_tree_small","balloon","mushrooms","land_bush","land_arch","land_cave","waterfall","bridge","land_ground","land_platform","land_water","shore","water_sky","water_ruins","water_dark","water_platform","water_ground","coral","seaweed","water_arch","crystal_cave","boss_gate","bubbles","seabed","water_rock"]:
+  var path = "res://assets/environments/%s.png" % kind
+  if ResourceLoader.exists(path): env_art[kind]=load(path)
+func scenery(kind: String, rect: Rect2):
+ if env_art.has(kind): draw_texture_rect(env_art[kind],rect,false)
+func scenery_repeat(kind: String, y: float, w: float, h: float, scroll: float):
+ var offset = fposmod(scroll,w)
+ for i in range(int(ceil(960.0/w))+1):
+  scenery(kind,Rect2(i*w-offset,y,w,h))
+func ground_art(start: float, finish: float):
+ var x = start
+ while x<finish:
+  var w = minf(360,finish-x)
+  scenery("land_ground",Rect2(x-cam,390,w,150))
+  x+=w
+func draw_land_environment():
+ scenery_repeat("land_sky",0,1600,390,cam*0.16)
+ scenery_repeat("land_forest",205,700,110,cam*0.35)
+ for i in range(13):
+  var x = i*245-cam*0.72
+  scenery("pink_tree" if i%2==0 else "pink_tree_small",Rect2(x,125,230 if i%2==0 else 145,265))
+ scenery("balloon",Rect2(620-cam*0.12+sin(t*0.5)*15,45,65,95))
+ scenery("waterfall",Rect2(1100-cam,210,220,180))
+ scenery("land_arch",Rect2(1640-cam,210,180,180))
+ scenery("land_cave",Rect2(2260-cam,190,240,200))
+ draw_rect(Rect2(-cam,390,680,150),Color("83a95b"))
+ draw_rect(Rect2(1350-cam,390,1200,150),Color("83a95b"))
+ draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
+ ground_art(0,680)
+ ground_art(1350,2550)
+ scenery("land_water",Rect2(680-cam,390,670,150))
+ for x in [220,480,1450,1850]:
+  scenery("mushrooms",Rect2(x-cam,310,130,80))
+ for x in [80,590,1550,2100]:
+  scenery("land_bush",Rect2(x-cam,345,100,45))
+func draw_water_environment():
+ scenery_repeat("water_sky",0,1200,540,cam*0.25)
+ if p.x>850:
+  var blend = clampf((p.x-850)/500,0,1)
+  if env_art.has("water_ruins"):
+   draw_texture_rect(env_art["water_ruins"],Rect2(-fposmod(cam*0.2,1200),0,1200,540),false,Color(1,1,1,blend))
+ for i in range(8):
+  var x = i*340-cam
+  scenery("seabed",Rect2(x,490,340,50))
+  scenery("coral",Rect2(x+35,425,95,85))
+  scenery("seaweed",Rect2(x+180,390+sin(t+i)*4,60,125))
+  scenery("bubbles",Rect2(x+110,260-fposmod(t*22+i*30,120),45,100))
+ scenery("water_arch",Rect2(800-cam,320,220,180))
+ scenery("crystal_cave",Rect2(1450-cam,350,230,150))
+ scenery("boss_gate",Rect2(1900-cam,140,330,350))
+
 var boss_hurt = 0.0
 var boss_defeat = 0.0
 var boss_attack = 0.0
@@ -127,6 +180,7 @@ var enemies = []
 var giraffe_x = 460.0
 var strike = 0.0
 func _ready():
+ load_environment()
  load_character_art()
  for i in range(8):
   var path = "res://assets/characters/rabarber_walk_%d.png" % i
@@ -381,15 +435,18 @@ func _draw():
   return
  draw_rect(Rect2(0,0,960,540),Color("f6dfc6") if level==1 else Color("72b9c9"))
  if level == 1:
-  for i in range(9):
-   oval(Vector2(i*220-fmod(cam*0.25,220),330),Vector2(160,115),Color("82a77a"))
-  for i in range(15):
-   var x = i*190-cam*0.65
-   draw_rect(Rect2(x,230,18,160),Color("80513f"))
-   oval(Vector2(x+9,215),Vector2(66,60),Color("d77ca4"))
-  draw_rect(Rect2(-cam,390,680,150),Color("83a95b"))
-  draw_rect(Rect2(1350-cam,390,1200,150),Color("83a95b"))
-  draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
+  if env_art.has("land_sky") and env_art.has("land_ground"):
+   draw_land_environment()
+  else:
+   for i in range(9):
+    oval(Vector2(i*220-fmod(cam*0.25,220),330),Vector2(160,115),Color("82a77a"))
+   for i in range(15):
+    var x = i*190-cam*0.65
+    draw_rect(Rect2(x,230,18,160),Color("80513f"))
+    oval(Vector2(x+9,215),Vector2(66,60),Color("d77ca4"))
+   draw_rect(Rect2(-cam,390,680,150),Color("83a95b"))
+   draw_rect(Rect2(1350-cam,390,1200,150),Color("83a95b"))
+   draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
   for i in range(items.size()):
    if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
   var g = Vector2(giraffe_x-cam,390-giraffe_jump)
@@ -400,9 +457,12 @@ func _draw():
    oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
    for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
  else:
-  for i in range(30):
-   var x = i*100-cam
-   draw_line(Vector2(x,540),Vector2(x+sin(t+i)*20,420),Color("448e82"),12,true)
+  if env_art.has("water_sky"):
+   draw_water_environment()
+  else:
+   for i in range(30):
+    var x = i*100-cam
+    draw_line(Vector2(x,540),Vector2(x+sin(t+i)*20,420),Color("448e82"),12,true)
   if not won or boss_defeat<2.0:
    var b = Vector2(2050-cam,300+sin(t*2)*65)
    var bkind = "octopus_defeat" if won else ("octopus_hurt" if boss_hurt>0 else ("octopus_attack" if boss_attack>0 else "octopus_idle"))
