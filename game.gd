@@ -15,6 +15,7 @@ var won = false
 var walk_art: Array[Texture2D] = []
 var movement_art = {}
 var character_art = {}
+const FRIENDS_ENABLED = false
 var env_art = {}
 func load_environment():
  for kind in ["land_sky","land_forest","pink_tree","pink_tree_small","balloon","mushrooms","land_bush","land_arch","land_cave","waterfall","bridge","land_ground","land_platform","land_water","shore","water_sky","water_ruins","water_dark","water_platform","water_ground","coral","seaweed","water_arch","crystal_cave","boss_gate","bubbles","seabed","water_rock"]:
@@ -228,9 +229,9 @@ func combat(dt, attack, assist):
    for e in enemies:
     if abs(e.pos.x-giraffe_x)<(190 if neck_attack else 110) and abs(e.pos.y-350)<100: e.hp=0
   else:
-   attack_kind = "fish_attack" if wet() else "dragon_fire"
-   var origin = p+Vector2(-95*face,25) if wet() else p+Vector2(72*face,-73)
-   shots.append({"pos":origin,"vel":Vector2(face*520,0),"life":1.5,"water":wet()})
+   attack_kind = "fish_attack" if wet() and FRIENDS_ENABLED else "dragon_fire"
+   var origin = p+Vector2(-95*face,25) if wet() and FRIENDS_ENABLED else p+Vector2(72*face,-73)
+   shots.append({"pos":origin,"vel":Vector2(face*520,0),"life":1.5,"water":wet() and FRIENDS_ENABLED})
  for j in range(shots.size()-1,-1,-1):
   var shot=shots[j]
   shot.pos+=shot.vel*dt
@@ -348,7 +349,7 @@ func _process(dt):
  if not water and p.y >= 390: v.y = 0
  if not water and p.y < 389: jump_elapsed += dt
  else: jump_elapsed = 0.0
- if not water:
+ if not water and FRIENDS_ENABLED:
   var old_g = giraffe_x
   giraffe_x = move_toward(giraffe_x,p.x-100*face,dt*340)
   giraffe_motion = absf(giraffe_x-old_g)/maxf(dt,0.001)
@@ -359,7 +360,7 @@ func _process(dt):
  else:
   giraffe_motion=0
   giraffe_jump=0
- combat(dt,attack,assist)
+ combat(dt,attack,assist and FRIENDS_ENABLED)
  if level == 1:
   for i in range(items.size()):
    if not i in collected and p.distance_to(items[i]) < 65: collected.append(i)
@@ -458,13 +459,14 @@ func _draw():
    draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
   for i in range(items.size()):
    if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
-  var g = Vector2(giraffe_x-cam,390-giraffe_jump)
-  var gkind = attack_kind if strike>0 else ("giraffe_jump" if giraffe_jump>0 else ("giraffe_run" if giraffe_motion>250 else ("giraffe_walk" if giraffe_motion>1 else "giraffe_idle")))
-  if not character_sprite(gkind,g,155,int(t*9),face):
-   draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
-   oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
-   oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
-   for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
+  if FRIENDS_ENABLED:
+   var g = Vector2(giraffe_x-cam,390-giraffe_jump)
+   var gkind = attack_kind if strike>0 else ("giraffe_jump" if giraffe_jump>0 else ("giraffe_run" if giraffe_motion>250 else ("giraffe_walk" if giraffe_motion>1 else "giraffe_idle")))
+   if not character_sprite(gkind,g,155,int(t*9),face):
+    draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
+    oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
+    oval(g+Vector2(18,-98),Vector2(18,13),Color("e9b63b"))
+    for x in [-18,18]: draw_line(g+Vector2(x,-15),g+Vector2(x,0),Color("9a693c"),8)
  else:
   if env_art.has("water_sky"):
    draw_water_environment()
@@ -486,7 +488,7 @@ func _draw():
      draw_circle(b+Vector2(x,-30),12,Color.WHITE)
      draw_circle(b+Vector2(x,-30),4,Color.BLACK)
  var fish = Vector2(p.x-95*face-cam, minf(480,p.y+25+sin(t*4)*8))
- if level==2 or (p.x>680 and p.x<1350):
+ if FRIENDS_ENABLED and (level==2 or (p.x>680 and p.x<1350)):
   var fkind = "fish_happy" if won else ("fish_attack" if attack_timer>0 and attack_kind=="fish_attack" else ("fish_scared" if level==2 and p.x>1750 else ("fish_idle" if abs(v.x)<1 and abs(v.y)<40 else "fish_swim")))
   if not character_sprite(fkind,fish+Vector2(0,30),70,int(t*9),face):
    oval(fish,Vector2(20,13),Color("d9ddd0"))
@@ -513,7 +515,7 @@ func _draw():
   dragon(p-Vector2(cam,0))
  var font = ThemeDB.fallback_font
  draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
- if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use water shots" % boss_hp)
+ if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use attacks" % boss_hp)
  if won and boss_defeat>0.8: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
  if paused:
   draw_rect(Rect2(0,0,960,540),Color(0,0,0,0.5))
@@ -521,6 +523,6 @@ func _draw():
  if pad_active and pad != -1:
   draw_string(font,Vector2(20,510),"Gamepad connected",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
   return
- for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(260,485),"RUN"],[Vector2(345,485),"NECK"],[Vector2(465,485),"KICK"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
+ for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(260,485),"RUN"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
   draw_circle(pair[0],42,Color(0.1,0.2,0.2,0.55))
   draw_string(font,pair[0]+Vector2(-20,6),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
