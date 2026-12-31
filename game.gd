@@ -11,7 +11,13 @@ var boss_hp = 5
 var cooldown = 0.0
 var t = 0.0
 var won = false
+var menu_art: Texture2D
 var menu_open = true
+func menu_rect(i: int) -> Rect2:
+ if menu_page==0 and menu_art!=null:
+  return Rect2(423,208+i*62,239,54)
+ return Rect2(330,155+i*65,400,54)
+
 var menu_index = 0
 var menu_page = 0
 var menu_latch = false
@@ -39,6 +45,10 @@ func menu_labels():
   3: return ["Based on original Rabarber drawings","Back"]
  return ["Play","Select level","Settings","Credits"]
 func draw_menu():
+ if menu_page==0 and menu_art!=null:
+  draw_texture_rect(menu_art,Rect2(0,0,960,540),false)
+  draw_rect(menu_rect(menu_index).grow(4),Color("fff3a0"),false,4)
+  return
  draw_rect(Rect2(0,0,960,540),Color("f8dfad"))
  for i in range(7):
   oval(Vector2(i*170,390),Vector2(145,125),Color("85a777"))
@@ -67,6 +77,8 @@ var enemies = []
 var giraffe_x = 460.0
 var strike = 0.0
 func _ready():
+ if ResourceLoader.exists("res://assets/menu/start.jpg"):
+  menu_art = load("res://assets/menu/start.jpg")
  spawn_enemies()
 func spawn_enemies():
  enemies.clear()
@@ -118,10 +130,11 @@ func combat(dt, attack, assist):
 var items = [Vector2(350,350),Vector2(550,350),Vector2(850,460),Vector2(1100,480),Vector2(1500,350),Vector2(1900,350)]
 func _input(e):
  if menu_open and e is InputEventScreenTouch and e.pressed:
-  var i = int(floor((e.position.y-155)/65))
-  if e.position.x>=330 and e.position.x<=730 and i>=0 and i<menu_labels().size():
-   menu_index=i
-   menu_select()
+  for i in range(menu_labels().size()):
+   if menu_rect(i).has_point(e.position):
+    menu_index=i
+    menu_select()
+    break
   return
  if e is InputEventScreenTouch and e.pressed: pad_active = false
  if e is InputEventJoypadButton and e.pressed: pad_active = true
