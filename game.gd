@@ -2,6 +2,7 @@ extends Node2D
 var p = Vector2(150,390)
 var v = Vector2.ZERO
 var cam = 0.0
+var camera_target = 0.0
 var face = 1.0
 var fingers = {}
 var collected = []
@@ -251,11 +252,13 @@ func combat(dt, attack, assist):
   if e.pos.distance_to(p+Vector2(0,-35))<50 and cooldown==0:
    hp-=1
    cooldown=1.2
-   p.x-=face*65
+   # Keep world position stable on contact; flash the player instead.
  if hp<=0:
   hp=3
   boss_hp=5
   p=Vector2(150,300 if level==2 else 390)
+  cam=0.0
+  camera_target=0.0
   shots.clear()
   spawn_enemies()
 
@@ -363,6 +366,8 @@ func _process(dt):
   if p.x > 2350:
    level = 2
    p = Vector2(150,300)
+   cam=0.0
+   camera_target=0.0
    shots.clear()
    spawn_enemies()
  else:
@@ -370,13 +375,17 @@ func _process(dt):
   if p.distance_to(boss) < 125 and cooldown == 0 and not won:
    cooldown = 1.0
    hp -= 1
-   p.x -= 100
+   # Boss contact does not abruptly shift the camera.
    if boss_hp <= 0: won = true
    if hp <= 0:
     hp = 3
     boss_hp = 5
     p = Vector2(150,300)
- cam = clampf(p.x-360,0,1550)
+ var screen_x = p.x-camera_target
+ if screen_x>420: camera_target=p.x-420
+ elif screen_x<300: camera_target=p.x-300
+ camera_target=clampf(camera_target,0,1550)
+ cam=lerpf(cam,camera_target,1.0-exp(-8.0*dt))
  queue_redraw()
 func oval(pos:Vector2, size:Vector2, c:Color):
  var pts = PackedVector2Array()
@@ -500,7 +509,8 @@ func _draw():
   var sp = shot.pos-Vector2(cam,0)
   draw_circle(sp,12,Color("53cfff") if shot.water else Color("f47727"))
   draw_circle(sp,6,Color("d4f7ff") if shot.water else Color("ffe36a"))
- dragon(p-Vector2(cam,0))
+ if cooldown<=0 or int(cooldown*12)%2==0:
+  dragon(p-Vector2(cam,0))
  var font = ThemeDB.fallback_font
  draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
  if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use water shots" % boss_hp)
