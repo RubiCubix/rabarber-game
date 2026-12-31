@@ -14,6 +14,14 @@ var won = false
 var walk_art: Array[Texture2D] = []
 var movement_art = {}
 var character_art = {}
+var boss_hurt = 0.0
+var boss_defeat = 0.0
+var boss_attack = 0.0
+var boss_clock = 0.0
+var attack_kind = ""
+var giraffe_motion = 0.0
+var giraffe_jump = 0.0
+var giraffe_vy = 0.0
 func load_character_art():
  for spec in [["fish_swim",8],["fish_idle",4],["fish_happy",4],["fish_scared",6],["giraffe_walk",8],["giraffe_run",8],["giraffe_jump",8],["giraffe_idle",4],["octopus_idle",8],["octopus_attack",8],["octopus_hurt",4],["octopus_defeat",6],["land_enemy",4],["water_enemy",4]]:
   var frames = []
@@ -23,13 +31,32 @@ func load_character_art():
   if frames.size()==spec[1]: character_art[spec[0]]=frames
  for kind in ["dragon_fire","fish_attack","giraffe_kick","giraffe_neck"]:
   var path = "res://assets/characters/%s.png" % kind
-  if ResourceLoader.exists(path): character_art[kind]=[load(path)]
+  var frames = []
+  for i in range(8):
+   var frame_path = "res://assets/characters/%s_%d.png" % [kind,i]
+   if ResourceLoader.exists(frame_path): frames.append(load(frame_path))
+  if frames.size()>1: character_art[kind]=frames
+  elif ResourceLoader.exists(path): character_art[kind]=[load(path)]
 func character_sprite(kind: String, pos: Vector2, size: float, frame: int, flip: float = 1.0) -> bool:
  if not character_art.has(kind): return false
  var frames = character_art[kind]
  var tex: Texture2D = frames[posmod(frame,frames.size())]
  draw_set_transform(pos,0,Vector2(flip,1))
- draw_texture_rect(tex,Rect2(-size/2,-size,size,size),false)
+ var dims = tex.get_size() * (size / maxf(tex.get_width(),tex.get_height()))
+ var phase = 0.0
+ var angle = 0.0
+ var stretch = Vector2.ONE
+ if kind in ["dragon_fire","fish_attack","giraffe_kick","giraffe_neck"]:
+  phase = clampf((0.45-attack_timer)/0.45,0,1)
+  if frames.size()==1:
+   var pulse = sin(phase*PI)
+   angle = -0.08*pulse if kind=="giraffe_kick" else 0.06*pulse
+   stretch = Vector2(1.0+0.12*pulse,1.0-0.06*pulse)
+   draw_set_transform(pos,angle*flip,Vector2(flip,1)*stretch)
+  else:
+   tex = frames[clampi(int(phase*frames.size()),0,frames.size()-1)]
+   dims = tex.get_size() * (size / maxf(tex.get_width(),tex.get_height()))
+ draw_texture_rect(tex,Rect2(Vector2(-dims.x/2,-dims.y),dims),false)
  draw_set_transform(Vector2.ZERO)
  return true
 
@@ -115,6 +142,10 @@ func _ready():
  spawn_enemies()
 func spawn_enemies():
  enemies.clear()
+ boss_hurt=0.0
+ boss_defeat=0.0
+ boss_attack=0.0
+ boss_clock=0.0
  var positions = [Vector2(580,350),Vector2(1500,350),Vector2(1800,275),Vector2(2200,350)] if level==1 else [Vector2(500,420),Vector2(850,240),Vector2(1200,350),Vector2(1550,190)]
  for i in range(positions.size()):
   enemies.append({"pos":positions[i],"kind":i,"hp":2 if i==3 else 1})
@@ -123,13 +154,26 @@ func wet():
 func combat(dt, attack, assist):
  attack_timer = maxf(0,attack_timer-dt)
  strike = maxf(0,strike-dt)
+ boss_hurt = maxf(0,boss_hurt-dt)
+ boss_attack = maxf(0,boss_attack-dt)
+ if won: boss_defeat += dt
+ elif level==2 and p.x>1700:
+  boss_clock += dt
+  if boss_clock>=2.4:
+   boss_clock=0.0
+   boss_attack=0.9
+   if p.distance_to(Vector2(2050,300+sin(t*2)*65))<240 and cooldown==0:
+    hp-=1
+    cooldown=1.2
  if attack_timer==0 and (attack or assist) and not won:
   attack_timer=0.45
   if assist and not wet():
-   strike=0.3
+   strike=0.45
+   attack_kind = "giraffe_neck" if neck_attack else "giraffe_kick"
    for e in enemies:
     if abs(e.pos.x-giraffe_x)<(190 if neck_attack else 110) and abs(e.pos.y-350)<100: e.hp=0
   else:
+   attack_kind = "fish_attack" if wet() else "dragon_fire"
    var origin = p+Vector2(-95*face,25) if wet() else p+Vector2(72*face,-73)
    shots.append({"pos":origin,"vel":Vector2(face*520,0),"life":1.5,"water":wet()})
  for j in range(shots.size()-1,-1,-1):
@@ -143,6 +187,7 @@ func combat(dt, attack, assist):
     break
   if level==2 and not won and shot.life>0 and shot.pos.distance_to(Vector2(2050,300+sin(t*2)*65))<85:
    boss_hp-=1
+   boss_hurt=0.45
    shot.life=0
    if boss_hp<=0: won=true
   if shot.life<=0: shots.remove_at(j)
@@ -228,6 +273,10 @@ func _process(dt):
    elif f.x > 680: down = true
    elif f.x > 530: attack = true
    elif f.x > 400: assist = true
+   elif f.x > 290:
+    assist = true
+    neck_attack = true
+   elif f.x > 230: running = true
  var water = level == 2 or (p.x > 680 and p.x < 1350)
  v.x = clampf(dir,-1,1)*(340 if running and not water else 240)
  if dir != 0: face = sign(dir)
@@ -242,7 +291,17 @@ func _process(dt):
  if not water and p.y >= 390: v.y = 0
  if not water and p.y < 389: jump_elapsed += dt
  else: jump_elapsed = 0.0
- if not water: giraffe_x = move_toward(giraffe_x,p.x-100*face,dt*230)
+ if not water:
+  var old_g = giraffe_x
+  giraffe_x = move_toward(giraffe_x,p.x-100*face,dt*340)
+  giraffe_motion = absf(giraffe_x-old_g)/maxf(dt,0.001)
+  if up and giraffe_jump<=0: giraffe_vy=380
+  giraffe_vy-=900*dt
+  giraffe_jump=maxf(0,giraffe_jump+giraffe_vy*dt)
+  if giraffe_jump==0: giraffe_vy=0
+ else:
+  giraffe_motion=0
+  giraffe_jump=0
  combat(dt,attack,assist)
  if level == 1:
   for i in range(items.size()):
@@ -272,7 +331,7 @@ func oval(pos:Vector2, size:Vector2, c:Color):
   pts.append(pos+Vector2(cos(a),sin(a))*size)
  draw_colored_polygon(pts,c)
 func dragon(pos:Vector2):
- if not menu_open and not wet() and attack_timer>0.25 and strike<=0:
+ if not menu_open and not wet() and attack_timer>0 and attack_kind=="dragon_fire":
   if character_sprite("dragon_fire",pos,165,0,face): return
  if walk_art.size()==8:
   var frame = int(t*10)%8 if abs(v.x)>1 and not menu_open else 0
@@ -333,8 +392,8 @@ func _draw():
   draw_rect(Rect2(680-cam,390,670,150),Color("58a9c5"))
   for i in range(items.size()):
    if not i in collected: draw_circle(items[i]-Vector2(cam,0),10,Color("f8c64f"))
-  var g = Vector2(giraffe_x-cam,390)
-  var gkind = ("giraffe_neck" if neck_attack else "giraffe_kick") if strike>0 else ("giraffe_run" if abs(v.x)>250 else ("giraffe_walk" if abs(v.x)>1 else "giraffe_idle"))
+  var g = Vector2(giraffe_x-cam,390-giraffe_jump)
+  var gkind = attack_kind if strike>0 else ("giraffe_jump" if giraffe_jump>0 else ("giraffe_run" if giraffe_motion>250 else ("giraffe_walk" if giraffe_motion>1 else "giraffe_idle")))
   if not character_sprite(gkind,g,155,int(t*9),face):
    draw_line(g+Vector2(0,-10),g+Vector2(65*face if strike>0 else 10,-75 if strike>0 else -95),Color("e9b63b"),20,true)
    oval(g+Vector2(0,-20),Vector2(28,16),Color("e9b63b"))
@@ -344,9 +403,11 @@ func _draw():
   for i in range(30):
    var x = i*100-cam
    draw_line(Vector2(x,540),Vector2(x+sin(t+i)*20,420),Color("448e82"),12,true)
-  if not won:
+  if not won or boss_defeat<2.0:
    var b = Vector2(2050-cam,300+sin(t*2)*65)
-   if not character_sprite("octopus_attack" if cooldown>0 else "octopus_idle",b+Vector2(0,100),230,int(t*8)):
+   var bkind = "octopus_defeat" if won else ("octopus_hurt" if boss_hurt>0 else ("octopus_attack" if boss_attack>0 else "octopus_idle"))
+   var bf = mini(5,int(boss_defeat*8)) if won else (mini(3,int((0.45-boss_hurt)*9)) if boss_hurt>0 else (mini(7,int((0.9-boss_attack)*9)) if boss_attack>0 else int(t*8)))
+   if not character_sprite(bkind,b+Vector2(0,100),230,bf):
     for i in range(8):
      var a = PI*i/7
      draw_line(b, b+Vector2(cos(a)*105,sin(a)*90),Color("839c65"),20,true)
@@ -357,7 +418,7 @@ func _draw():
      draw_circle(b+Vector2(x,-30),4,Color.BLACK)
  var fish = Vector2(p.x-95*face-cam, minf(480,p.y+25+sin(t*4)*8))
  if level==2 or (p.x>680 and p.x<1350):
-  var fkind = "fish_scared" if level==2 and p.x>1750 and not won else ("fish_happy" if won else ("fish_attack" if attack_timer>0.25 else "fish_swim"))
+  var fkind = "fish_happy" if won else ("fish_attack" if attack_timer>0 and attack_kind=="fish_attack" else ("fish_scared" if level==2 and p.x>1750 else ("fish_idle" if abs(v.x)<1 and abs(v.y)<40 else "fish_swim")))
   if not character_sprite(fkind,fish+Vector2(0,30),70,int(t*9),face):
    oval(fish,Vector2(20,13),Color("d9ddd0"))
    draw_colored_polygon(PackedVector2Array([fish+Vector2(-15,0),fish+Vector2(-33,-12),fish+Vector2(-33,12)]),Color("819d91"))
@@ -383,13 +444,13 @@ func _draw():
  var font = ThemeDB.fallback_font
  draw_string(font,Vector2(20,32),"Rabarber   |   Level %d   |   Stars %d   |   Lives %d" % [level,collected.size(),hp],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("283b35"))
  if level==2: draw_string(font,Vector2(20,60),"Boss: %d / 5 - use water shots" % boss_hp)
- if won: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
+ if won and boss_defeat>0.8: draw_string(font,Vector2(300,220),"Adventure complete!",HORIZONTAL_ALIGNMENT_LEFT,-1,38,Color.WHITE)
  if paused:
   draw_rect(Rect2(0,0,960,540),Color(0,0,0,0.5))
   draw_string(font,Vector2(360,250),"Paused - press Start",HORIZONTAL_ALIGNMENT_LEFT,-1,30,Color.WHITE)
  if pad_active and pad != -1:
   draw_string(font,Vector2(20,510),"Gamepad connected",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
   return
- for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(465,485),"HELP"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
+ for pair in [[Vector2(65,485),"<"],[Vector2(175,485),">"],[Vector2(260,485),"RUN"],[Vector2(345,485),"NECK"],[Vector2(465,485),"KICK"],[Vector2(595,485),"ATK"],[Vector2(735,485),"DOWN"],[Vector2(875,485),"UP"]]:
   draw_circle(pair[0],42,Color(0.1,0.2,0.2,0.55))
   draw_string(font,pair[0]+Vector2(-20,6),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
